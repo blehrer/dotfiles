@@ -69,6 +69,8 @@ brew "fd"
 brew "ffmpeg"
 # Banner-like program prints strings as ASCII art
 brew "figlet"
+# TIFF library and utilities
+brew "libtiff"
 # Command-line outline and bitmap font editor/converter
 brew "fontforge"
 # Command-line fuzzy finder written in Go
@@ -302,10 +304,10 @@ vscode "studio-tech.ledger-lsp"
 vscode "webhooked.kanso-theme"
 go "cmd/go"
 go "cmd/gofmt"
+cargo "cargo-edit"
 cargo "cocogitto"
 cargo "du-dust"
 cargo "eza"
-cargo "ledger-lsp"
 cargo "taplo-cli"
 cargo "typst-cli"
 cargo "wordnet-ls"
