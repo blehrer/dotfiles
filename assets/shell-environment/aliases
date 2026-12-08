@@ -36,7 +36,7 @@ fi
 
 
 if has eza ; then
-    alias ls='eza -lh --group-directories-first --icons=auto'
+    alias la='eza -lh --group-directories-first --icons=auto'
     alias l=eza
     alias ll='l --long --all'
     alias lsa='ls -a'
