@@ -257,21 +257,26 @@ cask "caffeine"
 cask "charles"
 # Terminal-based AI coding assistant
 cask "claude-code"
-# Write, edit, and chat about your code with AI
-cask "cursor"
 # Command-line agent for Cursor
 cask "cursor-cli"
 # Monitoring and security across systems, apps, and services
 cask "datadog-agent"
 # Universal database tool and SQL client
 cask "dbeaver-community"
+# Fira Code patched with Nerd Fonts developer icons
 cask "font-fira-code-nerd-font"
+# Geist Mono patched with Nerd Fonts developer icons
 cask "font-geist-mono-nerd-font"
+# Hasklig patched with Nerd Fonts developer icons
 cask "font-hasklug-nerd-font"
+# JetBrains Mono patched with Nerd Fonts developer icons
 cask "font-jetbrains-mono-nerd-font"
+# Lilex patched with Nerd Fonts developer icons
 cask "font-lilex-nerd-font"
 # Terminal emulator that uses platform-native UI and GPU acceleration
 cask "ghostty"
+# Write, edit, and chat about your code with AI
+cask "grok-build-app"
 # Desktop automation application
 cask "hammerspoon"
 # ZSA keyboard firmware flasher
@@ -310,10 +315,10 @@ cargo "cargo-edit"
 cargo "cocogitto"
 cargo "du-dust"
 cargo "eza"
+cargo "ledger-lsp"
 cargo "taplo-cli"
 cargo "typst-cli"
 cargo "wordnet-ls"
 uv "graphifyy"
 uv "mempalace"
 uv "specify-cli", source: "git+https://github.com/github/spec-kit.git"
-npm "corepack"
