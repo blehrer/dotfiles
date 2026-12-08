@@ -4,7 +4,7 @@ tap "deskflow/tap"
 tap "dicklesworthstone/tap"
 tap "felixkratz/formulae"
 tap "grishka/grishka"
-tap "hashicorp/tap"
+tap "hashicorp/tap", trusted: { formulae: ["hcp"] }
 tap "microsoft/mssql-release", trusted: { formulae: ["msodbcsql1", "msodbcsql17"] }
 tap "nikitabobko/tap", trusted: true
 tap "osx-cross/arm"
@@ -41,6 +41,8 @@ brew "freetype"
 brew "carapace"
 # Conventional Commits toolbox
 brew "cocogitto"
+# ACP server that exposes Codex CLI functionality for ACP-compatible clients
+brew "codex-acp"
 # Create and run Linux containers using lightweight virtual machines
 brew "container"
 # GNU File, Shell, and Text utilities
@@ -322,3 +324,4 @@ cargo "wordnet-ls"
 uv "graphifyy"
 uv "mempalace"
 uv "specify-cli", source: "git+https://github.com/github/spec-kit.git"
+npm "@agentclientprotocol/claude-agent-acp"
