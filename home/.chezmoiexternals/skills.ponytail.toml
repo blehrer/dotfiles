@@ -1,0 +1,5 @@
+[".agents/skills/ponytail"]
+type = "archive"
+url = "https://github.com/dietrichgebert/ponytail/archive/refs/heads/main.tar.gz"
+exact = true
+refreshPeriod = "168h"

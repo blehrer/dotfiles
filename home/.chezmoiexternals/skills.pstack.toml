@@ -1,0 +1,7 @@
+[".agents/skills/pstack"]
+type = "archive"
+url = "https://github.com/cursor/plugins/archive/refs/heads/main.tar.gz"
+exact = true
+stripComponents = 3
+include = ["*/plugins/pstack/**"]
+refreshPeriod = "168h"

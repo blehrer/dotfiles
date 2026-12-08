@@ -1,0 +1,5 @@
+[".agents/skills/gskills"]
+type = "archive"
+url = "https://github.com/gspencergoog/skills/archive/refs/heads/main.tar.gz"
+exact = true
+refreshPeriod = "168h"
