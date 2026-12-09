@@ -26,8 +26,47 @@ if has fzf; then
     fi
 fi
 
+unalias cz 2>/dev/null || :
 if has chezmoi ; then
-    alias cz=chezmoi
+    function cz {
+        if [[ ${1:-} != diff ]]; then
+            command chezmoi "$@"
+            return
+        fi
+
+        shift
+        local arg exit_code=0
+        for arg in "$@"; do
+            case "$arg" in
+                --) break ;;
+                --no-pager|--no-pager=*|--pager|--pager=*)
+                    command chezmoi diff "$@"
+                    return
+                    ;;
+            esac
+        done
+
+        if [[ ! -t 1 ]] || ! has bat; then
+            command chezmoi diff --no-pager "$@"
+            return
+        fi
+
+        # Keep the pager outside chezmoi so quitting it cannot deadlock the diff.
+        (
+            set -o pipefail
+            command chezmoi diff --no-pager --color=false "$@" |
+                BAT_CONFIG_DIR="$HOME/.config/bat" command bat --language=diff
+        ) || exit_code=$?
+
+        # An early pager exit can close the pipe while chezmoi is still writing.
+        if [[ $exit_code -eq 141 ]]; then
+            return 0
+        fi
+        return "$exit_code"
+    }
+    if [[ -n ${ZSH_VERSION:-} ]] && has compdef; then
+        compdef cz=chezmoi
+    fi
     alias @dfd="cz cd"
     alias dfd="@dfd; vd"
     alias ez="cz edit ~/.$(shellname)rc"
