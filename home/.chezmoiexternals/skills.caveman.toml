@@ -1,7 +1,7 @@
-[".agents/skills/caveman"]
-type = "git-repo"
-url = "https://github.com/JuliusBrussee/caveman"
-refreshPeriod = "24h"
-
-[".agents/skills/caveman".pull]
-args = ["--ff-only"]
+# [".agents/skills/caveman"]
+# type = "git-repo"
+# url = "https://github.com/JuliusBrussee/caveman"
+# refreshPeriod = "24h"
+#
+# [".agents/skills/caveman".pull]
+# args = ["--ff-only"]

@@ -9,6 +9,7 @@ pipx = "latest"
 bun = "latest"
 pnpm = "latest"
 golangci-lint = "v2.15.0"
+uv = "latest"
 
 [settings]
 experimental = true
