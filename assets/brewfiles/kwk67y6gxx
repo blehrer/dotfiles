@@ -167,6 +167,8 @@ brew "pillow"
 brew "pngpaste"
 # Podman Terminal User Interface
 brew "podman-tui"
+# Command-line shell and scripting language
+brew "powershell"
 # Code formatter for JavaScript, CSS, JSON, GraphQL, Markdown, YAML
 brew "prettier"
 # Modern replacement for ps written in Rust
