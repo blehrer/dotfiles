@@ -8,6 +8,12 @@
 - Respect tool versions and commands declared by the repository when linking to source.
 - Match proof to the behavior. Use Rex to drive terminal sessions, VHS for repeatable terminal recordings, Playwright for browser flows, and Bruno for HTTP API checks. Run the repository’s existing checks where they cover the behavior.
 
+## Mode transitions
+
+- When we're investigating, chatting, or vibing, follow the question and keep track of the evidence we might want to revisit.
+- When I ask to take over, step through findings myself, or do some surgery in the IDE, carry the relevant locations and conversation into the workspace where I'll do the editing. Put the first useful location in view and hand me the controls. For “hand this off to me in Neovim,” read `~/.agents/skills/neovim-handoff/SKILL.md` and use its launch and verification steps.
+- When we move back to discussion, pick up from what we just inspected or changed and the question still open.
+
 ## Markdown & comments
 
 ### Names
