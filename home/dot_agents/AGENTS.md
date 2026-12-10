@@ -3,6 +3,7 @@
 ## Shell and tools
 
 - Use zsh for interactive commands. Label Bash scripts explicitly and invoke them with Bash.
+- Dotfiles, personal config, and scripts under `$HOME`, especially in `~/.config` and `~/.local`, are likely managed by chezmoi. Check `chezmoi source-path <target>` before editing. If it returns a source, edit there, then apply and verify the target. If the file belongs to a separate checkout, follow that repository’s workflow.
 - Start file and text searches with `fd` and `rg`. Use `ast-grep` for syntax-aware searches and Graphify for relationships across a codebase. Use language servers for navigation and diagnostics, including the `ast-grep` LSP where configured.
 - Check `~/.local/share/${NVIM_APPNAME:-nvim}/mason/bin/` for language servers, linters, and debug adapters before installing another copy.
 - Respect tool versions and commands declared by the repository when linking to source.
