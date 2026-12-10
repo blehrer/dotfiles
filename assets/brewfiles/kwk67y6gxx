@@ -259,8 +259,6 @@ cask "bruno"
 cask "caffeine"
 # Web debugging Proxy application
 cask "charles"
-# Terminal-based AI coding assistant
-cask "claude-code"
 # Command-line agent for Cursor
 cask "cursor-cli"
 # Monitoring and security across systems, apps, and services
