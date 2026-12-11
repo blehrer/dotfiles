@@ -100,4 +100,43 @@ git() {
 }
 assert_eq "$(www_default_ref origin 1)" 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef' 'default ref --at-head'
 
+git() {
+  case "$1" in
+    ls-remote)
+      if [[ "$2" == --heads && "$3" == origin && "${4:-}" == 'refs/heads/main' ]]; then
+        print -r -- 'cafebabe refs/heads/main'
+        return 0
+      fi
+      if [[ "$2" == --heads && "$3" == origin && -n "${4:-}" ]]; then
+        return 0
+      fi
+      if [[ "$2" == --heads && "$3" == origin ]]; then
+        print -r -- 'cafebabe refs/heads/main'
+        print -r -- 'deadbeef refs/heads/develop'
+        return 0
+      fi
+      if [[ "$2" == --tags ]]; then
+        return 0
+      fi
+      ;;
+    show-ref)
+      return 1
+      ;;
+  esac
+  return 1
+}
+
+st=0
+www_remote_branch_exists origin main || st=$?
+assert_eq "$st" 0 'remote has main'
+st=0
+www_remote_branch_exists origin missing && st=0 || st=$?
+assert_eq "$st" 1 'remote missing branch'
+
+assert_eq "$(www_normalize_web_ref origin tree main)" 'main' 'normalize keeps remote branch'
+
+export WWW_PICK_BRANCH=develop
+assert_eq "$(www_normalize_web_ref origin tree local-only)" 'develop' 'normalize picks substitute branch'
+unset WWW_PICK_BRANCH
+
 print -r 'OK git-www_url tests'
