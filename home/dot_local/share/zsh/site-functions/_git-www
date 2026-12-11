@@ -1,0 +1,36 @@
+#compdef git-www
+#description open repository URL in the browser (git www)
+
+# zstyle ':completion:*:*:git:*' user-commands www:'open repository URL in browser'
+
+(( $+functions[_git-www] )) ||
+_git-www() {
+  local curcontext="${curcontext}" state line ret=1
+  declare -A opt_args
+
+  _arguments -C -s \
+    '(-n --no-open)'{-n,--no-open}'[print URL only, do not open browser]' \
+    '--at-head[when detached, use HEAD commit instead of origin/HEAD]' \
+    '--remote=[remote to read URL from]:remote name:_git_remotes' \
+    '(-)--[treat remaining arguments as paths]' \
+    '*:: :->branch-or-tree-ish-or-file' && ret=0
+
+  case $state in
+    (branch-or-tree-ish-or-file)
+      [[ $line[CURRENT] = -* ]] && return
+      if (( CURRENT == 1 )) && [[ -z ${opt_args[(I)--]} ]]; then
+        _alternative \
+          'tree-ishs::__git_commits_prefer_recent' \
+          'modified-files::__git_modified_files' \
+          'remote-branch-names-noprefix::__git_remote_branch_names_noprefix' \
+          && ret=0
+      elif (( CURRENT >= 2 )); then
+        if __git_is_committish "$line[1]" || __git_is_treeish "$line[1]"; then
+          __git_tree_files ${PREFIX:-.} "$line[1]" && ret=0
+        fi
+      fi
+      ;;
+  esac
+
+  return ret
+}

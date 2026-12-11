@@ -1,0 +1,439 @@
+#!/usr/bin/env zsh
+#
+# git-www — print and open a forge web URL for this repository.
+# Usage: git www [--remote <name>] [-n|--no-open] [--at-head] [--] [ref] [path]
+
+set -euo pipefail
+
+if [[ -z "${WWW_GIT:-}" ]]; then
+  WWW_GIT=$(whence -p git 2>/dev/null || command -v git 2>/dev/null) || true
+  [[ -n "$WWW_GIT" && -x "$WWW_GIT" ]] || WWW_GIT=
+  for candidate in /usr/bin/git /usr/local/bin/git; do
+    if [[ -z "$WWW_GIT" && -x "$candidate" ]]; then
+      WWW_GIT=$candidate
+    fi
+  done
+fi
+if [[ -z "$WWW_GIT" ]]; then
+  print -u2 "git www: git executable not found in PATH"
+  exit 127
+fi
+typeset -g WWW_GIT
+
+export PATH="/usr/bin:/bin:/usr/local/bin:${PATH:-}"
+
+# --- URL helpers (testable; override WWW_GIT in tests)
+
+www_urlencode() {
+  local value="$1"
+  local safe="${2:-/}"
+  local py
+  py=$(whence -p python3 2>/dev/null || command -v python3 2>/dev/null) || py=/usr/bin/python3
+  "$py" -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=sys.argv[2]))' \
+    "$value" "$safe"
+}
+
+www_parse_remote_url() {
+  local url="${1%.git}"
+  local host path
+
+  if [[ "$url" =~ ^https?://([^/@]+@)?([^/]+)/(.+)$ ]]; then
+    host="${match[2]}"
+    path="${match[3]}"
+  elif [[ "$url" =~ ^ssh://([^@/]+@)?([^/]+)/(.+)$ ]]; then
+    host="${match[2]}"
+    path="${match[3]}"
+  elif [[ "$url" =~ ^git@([^:]+):(.+)$ ]]; then
+    host="${match[1]}"
+    path="${match[2]}"
+  else
+    return 1
+  fi
+
+  host="${host#git@}"
+  host="${host%%:*}"
+  path="${path#/}"
+  path="${path%/}"
+  print -r -- "$host" "$path"
+}
+
+www_forge_kind() {
+  local host="${1:l}"
+  if [[ "$host" == *gitlab* ]]; then
+    print -r -- gitlab
+  elif [[ "$host" == github.com || "$host" == *github.* ]]; then
+    print -r -- github
+  else
+    print -r -- unknown
+  fi
+}
+
+www_web_base() {
+  local remote="${1:-origin}"
+  local url host repo_path kind
+  url=$("$WWW_GIT" remote get-url "$remote" 2>/dev/null) || url=
+  if [[ -z "$url" ]]; then
+    print -u2 "git www: no URL for remote '$remote'"
+    return 1
+  fi
+  if ! read -r host repo_path < <(www_parse_remote_url "$url"); then
+  print -u2 "git www: cannot parse remote URL: $url"
+    return 1
+  fi
+  kind=$(www_forge_kind "$host")
+  print -r -- "https://${host}/${repo_path}" "$kind" "$host"
+}
+
+# kind_url: repo | tree | blob | commit
+www_build_url() {
+  local base="$1" forge="$2" kind_url="$3" ref="${4:-}" path="${5:-}"
+  local enc_ref enc_path
+
+  case "$kind_url" in
+    repo)
+      print -r -- "$base"
+      return 0
+      ;;
+    commit)
+      local sha="$ref"
+      if [[ "$forge" == gitlab ]]; then
+        print -r -- "${base}/-/commit/${sha}"
+      else
+        print -r -- "${base}/commit/${sha}"
+      fi
+      return 0
+      ;;
+  esac
+
+  enc_ref=$(www_urlencode "$ref" '/')
+  if [[ -n "$path" ]]; then
+    enc_path=$(www_urlencode "$path" '/')
+  fi
+
+  case "$kind_url" in
+    tree)
+      if [[ -n "$path" ]]; then
+        if [[ "$forge" == gitlab ]]; then
+          print -r -- "${base}/-/tree/${enc_ref}/${enc_path}"
+        else
+          print -r -- "${base}/tree/${enc_ref}/${enc_path}"
+        fi
+      else
+        if [[ "$forge" == gitlab ]]; then
+          print -r -- "${base}/-/tree/${enc_ref}"
+        else
+          print -r -- "${base}/tree/${enc_ref}"
+        fi
+      fi
+      ;;
+    blob)
+      if [[ "$forge" == gitlab ]]; then
+        print -r -- "${base}/-/blob/${enc_ref}/${enc_path}"
+      else
+        print -r -- "${base}/blob/${enc_ref}/${enc_path}"
+      fi
+      ;;
+    *)
+      print -u2 "git www: internal error: unknown URL kind $kind_url"
+      return 1
+      ;;
+  esac
+}
+
+www_default_ref() {
+  local remote="${1:-origin}" at_head="${2:-0}"
+  local ref sym
+
+  sym=$("$WWW_GIT" symbolic-ref -q --short HEAD 2>/dev/null) || sym=
+  if [[ -n "$sym" && "$sym" != HEAD ]]; then
+    print -r -- "$sym"
+    return 0
+  fi
+
+  if [[ "$at_head" != 1 ]]; then
+    sym=$("$WWW_GIT" symbolic-ref -q --short "refs/remotes/${remote}/HEAD" 2>/dev/null) || sym=
+    sym="${sym#${remote}/}"
+    if [[ -n "$sym" && "$sym" != HEAD ]]; then
+      print -r -- "$sym"
+      return 0
+    fi
+  fi
+
+  ref=$("$WWW_GIT" rev-parse HEAD 2>/dev/null) || ref=
+  if [[ -n "$ref" ]]; then
+    print -r -- "$ref"
+    return 0
+  fi
+
+  print -r -- main
+}
+
+www_is_committish() {
+  "$WWW_GIT" rev-parse --verify -q "$1^{commit}" >/dev/null 2>&1
+}
+
+www_is_named_ref() {
+  local arg="$1"
+  "$WWW_GIT" show-ref --verify --quiet "refs/heads/$arg" 2>/dev/null && return 0
+  "$WWW_GIT" show-ref --verify --quiet "refs/tags/$arg" 2>/dev/null && return 0
+  local b
+  b=$("$WWW_GIT" rev-parse --abbrev-ref "$arg" 2>/dev/null) || b=
+  if [[ -n "$b" && "$b" != HEAD && "$b" != "$arg" && "$b" != *~* ]]; then
+    if [[ ! "$b" =~ ^[0-9a-f]{7,40}$ ]]; then
+      return 0
+    fi
+  fi
+  return 1
+}
+
+www_is_raw_commit() {
+  local arg="$1"
+  www_is_committish "$arg" || return 1
+  www_is_named_ref "$arg" && return 1
+  return 0
+}
+
+www_is_repo_path() {
+  local arg="$1"
+  [[ -e "$arg" ]] && return 0
+  "$WWW_GIT" ls-files --error-unmatch -- "$arg" >/dev/null 2>&1
+}
+
+www_path_kind_at_ref() {
+  local ref="$1" path="$2" t
+  t=$("$WWW_GIT" cat-file -t "$ref:$path" 2>/dev/null) || t=
+  case "$t" in
+    tree) print -r -- tree ;;
+    blob) print -r -- blob ;;
+    *)
+      if [[ -d "$path" ]]; then
+        print -r -- tree
+      else
+        print -r -- blob
+      fi
+      ;;
+  esac
+}
+
+www_open_url() {
+  local url="$1"
+  if [[ "$(uname -s)" == Darwin ]]; then
+    open "$url"
+  elif command -v xdg-open >/dev/null 2>&1; then
+    xdg-open "$url" >/dev/null 2>&1
+  else
+    print -u2 "git www: no browser opener (install xdg-open or use --no-open)"
+    return 1
+  fi
+}
+
+www_glab_has_file_view() {
+  command -v glab >/dev/null 2>&1 && glab file view --help >/dev/null 2>&1
+}
+
+typeset -a WWW_GH_ARGS
+
+www_gh_fill_browse_args() {
+  local kind="$1" ref="$2" path="${3:-}"
+  WWW_GH_ARGS=(browse)
+
+  case "$kind" in
+    repo) ;;
+    commit)
+      WWW_GH_ARGS+=(-c "$ref")
+      ;;
+    tree)
+      if [[ -n "$path" ]]; then
+        if www_is_raw_commit "$ref"; then
+          WWW_GH_ARGS+=("$path" -c "$ref")
+        else
+          WWW_GH_ARGS+=(-b "$ref" "$path")
+        fi
+      elif www_is_raw_commit "$ref"; then
+        WWW_GH_ARGS+=(-c "$ref")
+      else
+        WWW_GH_ARGS+=(-b "$ref")
+      fi
+      ;;
+    blob)
+      if www_is_raw_commit "$ref"; then
+        WWW_GH_ARGS+=("$path" -c "$ref")
+      else
+        WWW_GH_ARGS+=("$path" -b "$ref")
+      fi
+      ;;
+  esac
+}
+
+www_gh_print_url() {
+  www_gh_fill_browse_args "$@"
+  gh "${WWW_GH_ARGS[@]}" --no-browser 2>/dev/null | head -1
+}
+
+www_gh_open() {
+  www_gh_fill_browse_args "$@"
+  gh "${WWW_GH_ARGS[@]}" 2>/dev/null
+}
+
+www_glab_open() {
+  local kind="$1" ref="$2" path="${3:-}"
+  case "$kind" in
+    tree|repo)
+      glab repo view --web -b "$ref"
+      ;;
+    blob)
+      if www_glab_has_file_view; then
+        glab file view "$path" --web --branch "$ref"
+      else
+        return 1
+      fi
+      ;;
+    commit)
+      return 1
+      ;;
+  esac
+}
+
+www_emit_target() {
+  print -r -- "$1"$'\t'"$2"$'\t'"$3"
+}
+
+www_resolve_target() {
+  local remote="$1" at_head="$2"
+  shift 2
+  local -a args=("$@")
+
+  local default_ref ref path
+  default_ref=$(www_default_ref "$remote" "$at_head")
+
+  if (( ${#args[@]} == 0 )); then
+    www_emit_target tree "$default_ref" ""
+    return 0
+  fi
+
+  if (( ${#args[@]} == 1 )); then
+    local arg="${args[1]}"
+    if www_is_committish "$arg"; then
+      if www_is_raw_commit "$arg"; then
+        ref=$("$WWW_GIT" rev-parse "$arg")
+        www_emit_target commit "$ref" ""
+        return 0
+      fi
+      www_emit_target tree "$arg" ""
+      return 0
+    fi
+    if www_is_repo_path "$arg"; then
+      local pk
+      pk=$(www_path_kind_at_ref "$default_ref" "$arg")
+      www_emit_target "$pk" "$default_ref" "$arg"
+      return 0
+    fi
+    print -u2 "git www: not a ref or tracked path: $arg"
+    return 1
+  fi
+
+  ref="${args[1]}"
+  path="${args[2]}"
+  if ! www_is_committish "$ref"; then
+    print -u2 "git www: not a valid ref: $ref"
+    return 1
+  fi
+  if www_is_raw_commit "$ref"; then
+    ref=$("$WWW_GIT" rev-parse "$ref")
+  fi
+  local pk
+  pk=$(www_path_kind_at_ref "$ref" "$path")
+  www_emit_target "$pk" "$ref" "$path"
+}
+
+www_main() {
+  local remote=origin no_open=0 at_head=0
+  local -a passthrough=()
+  local seen_dashdash=0
+
+  while (( $# > 0 )); do
+    if (( seen_dashdash )); then
+      passthrough+=("$1")
+      shift
+      continue
+    fi
+    case "$1" in
+      -n|--no-open) no_open=1; shift ;;
+      --at-head) at_head=1; shift ;;
+      --remote)
+        shift
+        [[ $# -gt 0 ]] || { print -u2 "git www: --remote requires a name"; return 2; }
+        remote="$1"
+        shift
+        ;;
+      -h|--help)
+        cat <<'EOF'
+Usage: git www [--remote <name>] [-n|--no-open] [--at-head] [--] [ref] [path]
+
+Print a web URL for this repository and open it in a browser.
+
+With no arguments, opens the default branch (or origin/HEAD when detached).
+Use --at-head on a detached HEAD to use the current commit instead of origin/HEAD.
+EOF
+        return 0
+        ;;
+      --)
+        seen_dashdash=1
+        shift
+        ;;
+      -*)
+        print -u2 "git www: unknown option: $1"
+        return 2
+        ;;
+      *)
+        passthrough+=("$1")
+        shift
+        ;;
+    esac
+  done
+
+  "$WWW_GIT" rev-parse --git-dir >/dev/null 2>&1 || {
+    print -u2 "git www: not a git repository"
+    return 2
+  }
+
+  local base forge host kind ref path target_line
+  if ! read -r base forge host < <(www_web_base "$remote"); then
+    return 2
+  fi
+
+  target_line=$(www_resolve_target "$remote" "$at_head" "${passthrough[@]}") || return 1
+  IFS=$'\t' read -r kind ref path <<<"$target_line"
+
+  local url printed=0
+  if [[ "$forge" == github ]] && command -v gh >/dev/null 2>&1; then
+    url=$(www_gh_print_url "$kind" "$ref" "$path")
+    if [[ -z "$url" ]]; then
+      url=$(www_build_url "$base" "$forge" "$kind" "$ref" "$path")
+    fi
+  else
+    url=$(www_build_url "$base" "$forge" "$kind" "$ref" "$path")
+  fi
+
+  print -r -- "$url"
+
+  if (( no_open )); then
+    return 0
+  fi
+
+  if [[ "$forge" == github ]] && command -v gh >/dev/null 2>&1; then
+    if www_gh_open "$kind" "$ref" "$path"; then
+      return 0
+    fi
+  fi
+
+  if [[ "$forge" == gitlab ]] && command -v glab >/dev/null 2>&1; then
+    if www_glab_open "$kind" "$ref" "$path"; then
+      return 0
+    fi
+  fi
+
+  www_open_url "$url"
+}
+
+[[ -n "${WWW_GIT_WWW_LIB_ONLY:-}" ]] || www_main "$@"
