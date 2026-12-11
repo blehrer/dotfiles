@@ -81,6 +81,8 @@ brew "fzf"
 brew "gastown"
 # GNU awk utility
 brew "gawk"
+# GitHub command-line tool
+brew "gh"
 # Distributed revision control system
 brew "git"
 # Syntax-highlighting pager for git and diff output
@@ -326,4 +328,4 @@ cargo "wordnet-ls"
 uv "graphifyy"
 uv "mempalace"
 uv "specify-cli", source: "git+https://github.com/github/spec-kit.git"
-npm "@agentclientprotocol/claude-agent-acp"
+npm "corepack"
