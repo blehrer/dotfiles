@@ -215,6 +215,162 @@ www_path_kind_at_ref() {
   esac
 }
 
+www_is_local_tag() {
+  "$WWW_GIT" show-ref --verify --quiet "refs/tags/$1" 2>/dev/null
+}
+
+www_remote_branch_exists() {
+  local remote="$1" branch="$2" line
+  [[ -n "$branch" ]] || return 1
+  while IFS= read -r line; do
+    [[ -n "$line" ]] && return 0
+  done < <("$WWW_GIT" ls-remote --heads "$remote" "refs/heads/${branch}" 2>/dev/null)
+  return 1
+}
+
+www_remote_tag_exists() {
+  local remote="$1" tag="$2" line
+  [[ -n "$tag" ]] || return 1
+  while IFS= read -r line; do
+    [[ -n "$line" ]] && return 0
+  done < <("$WWW_GIT" ls-remote --tags "$remote" "refs/tags/${tag}" 2>/dev/null)
+  return 1
+}
+
+www_list_remote_branches() {
+  local remote="$1" line refname
+  local -a branches
+  while IFS= read -r line; do
+    [[ "$line" == *refs/heads/* ]] || continue
+    refname="${line##*refs/heads/}"
+    [[ -n "$refname" ]] && branches+=("$refname")
+  done < <("$WWW_GIT" ls-remote --heads "$remote" 2>/dev/null)
+  (( ${#branches[@]} > 0 )) || return 1
+  print -rl -- "${branches[@]}"
+}
+
+www_list_remote_tags() {
+  local remote="$1" line refname
+  local -a tags seen
+  while IFS= read -r line; do
+    [[ "$line" == *refs/tags/* ]] || continue
+    refname="${line##*refs/tags/}"
+    refname="${refname%\^\{\}}"
+    [[ -n "$refname" ]] || continue
+    if [[ -z "${seen[(r)$refname]:-}" ]]; then
+      seen+=("$refname")
+      tags+=("$refname")
+    fi
+  done < <("$WWW_GIT" ls-remote --tags "$remote" 2>/dev/null)
+  (( ${#tags[@]} > 0 )) || return 1
+  tags=("${(@)${(u)tags}}")
+  print -rl -- "${tags[@]}"
+}
+
+www_pick_from_list() {
+  local header="$1" query="${2:-}"
+  shift 2
+  local -a choices=("$@")
+  local pick
+
+  if [[ -n "${WWW_PICK_BRANCH:-}" ]]; then
+    print -r -- "$WWW_PICK_BRANCH"
+    return 0
+  fi
+
+  if (( $+commands[fzf] )) && [[ -t 0 ]]; then
+    pick=$(print -rl -- "${choices[@]}" | command fzf --prompt="$header " --query="$query") || return 1
+    [[ -n "$pick" ]] || return 1
+    print -r -- "$pick"
+    return 0
+  fi
+
+  if [[ -t 0 ]]; then
+    local choice chosen
+    print -u2 -- "$header"
+    select chosen in "${choices[@]}"; do
+      [[ -n "$chosen" ]] || continue
+      print -r -- "$chosen"
+      return 0
+    done
+    return 1
+  fi
+
+  return 2
+}
+
+www_pick_remote_branch() {
+  local remote="$1" missing="$2"
+  local -a branches
+  branches=("${(@f)$(www_list_remote_branches "$remote")}") || {
+    print -u2 "git www: no branches found on remote '$remote'"
+    return 1
+  }
+
+  local pick
+  pick=$(www_pick_from_list "Branch '$missing' is not on '$remote'; choose:" "$missing" "${branches[@]}")
+  local pick_st=$?
+  if (( pick_st != 0 )); then
+    if (( pick_st == 2 )); then
+      print -u2 "git www: branch '$missing' not on remote '$remote' (not a TTY; pass a remote branch explicitly)"
+    fi
+    return 1
+  fi
+  print -r -- "$pick"
+}
+
+www_pick_remote_tag() {
+  local remote="$1" missing="$2"
+  local -a tags
+  tags=("${(@f)$(www_list_remote_tags "$remote")}") || {
+    print -u2 "git www: no tags found on remote '$remote'"
+    return 1
+  }
+
+  local pick
+  pick=$(www_pick_from_list "Tag '$missing' is not on '$remote'; choose:" "$missing" "${tags[@]}")
+  local pick_st=$?
+  if (( pick_st != 0 )); then
+    if (( pick_st == 2 )); then
+      print -u2 "git www: tag '$missing' not on remote '$remote' (not a TTY; pass a remote tag explicitly)"
+    fi
+    return 1
+  fi
+  print -r -- "$pick"
+}
+
+www_normalize_web_ref() {
+  local remote="$1" kind="$2" ref="$3"
+  local resolved="$ref"
+
+  [[ "$kind" == commit ]] && { print -r -- "$ref"; return 0 }
+  www_is_raw_commit "$ref" && { print -r -- "$ref"; return 0 }
+
+  if www_remote_tag_exists "$remote" "$ref"; then
+    print -r -- "$ref"
+    return 0
+  fi
+  if www_is_local_tag "$ref"; then
+    resolved=$(www_pick_remote_tag "$remote" "$ref") || return 1
+    if [[ "$resolved" != "$ref" ]]; then
+      print -u2 "git www: using remote tag '$resolved' (local tag '$ref' not on '$remote')"
+    fi
+    print -r -- "$resolved"
+    return 0
+  fi
+
+  if www_remote_branch_exists "$remote" "$ref"; then
+    print -r -- "$ref"
+    return 0
+  fi
+
+  resolved=$(www_pick_remote_branch "$remote" "$ref") || return 1
+  if [[ "$resolved" != "$ref" ]]; then
+    print -u2 "git www: using remote branch '$resolved' (local branch '$ref' not on '$remote')"
+  fi
+  print -r -- "$resolved"
+}
+
 www_open_url() {
   local url="$1"
   local opener
@@ -388,6 +544,9 @@ Print a web URL for this repository and open it in a browser.
 
 With no arguments, opens the default branch (or origin/HEAD when detached).
 Use --at-head on a detached HEAD to use the current commit instead of origin/HEAD.
+
+If the resolved branch is not on the remote, you will be prompted (fzf or select)
+to choose a remote branch.
 EOF
         return 0
         ;;
@@ -418,6 +577,8 @@ EOF
 
   target_line=$(www_resolve_target "$remote" "$at_head" "${passthrough[@]}") || return 1
   IFS=$'\t' read -r kind ref path <<<"$target_line"
+
+  ref=$(www_normalize_web_ref "$remote" "$kind" "$ref") || return 1
 
   local url printed=0
   if [[ "$forge" == github ]] && command -v gh >/dev/null 2>&1; then
