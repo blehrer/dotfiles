@@ -111,6 +111,7 @@
         echo Changelist, relative to upstream branch $upstream && \
         git log --oneline --graph $upstream..@"
     inspect-rerere = "!~/.local/bin/git-inspect-rerere"
+    www = "!f() { : git checkout; exec git-www \"$@\"; }; f"
 
 [pager]
     log = perl /opt/homebrew/opt/git/share/git-core/contrib/diff-highlight/diff-highlight | less
