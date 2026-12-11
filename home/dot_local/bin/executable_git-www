@@ -217,14 +217,28 @@ www_path_kind_at_ref() {
 
 www_open_url() {
   local url="$1"
-  if [[ "$(uname -s)" == Darwin ]]; then
-    open "$url"
-  elif command -v xdg-open >/dev/null 2>&1; then
-    xdg-open "$url" >/dev/null 2>&1
-  else
-    print -u2 "git www: no browser opener (install xdg-open or use --no-open)"
-    return 1
+  local opener
+
+  opener=$(whence -p open 2>/dev/null || command -v open 2>/dev/null) || opener=
+  [[ -n "$opener" && -x "$opener" ]] || opener=
+  for candidate in /usr/bin/open; do
+    if [[ -z "$opener" && -x "$candidate" ]]; then
+      opener=$candidate
+    fi
+  done
+  if [[ -n "$opener" ]]; then
+    "$opener" "$url"
+    return 0
   fi
+
+  opener=$(whence -p xdg-open 2>/dev/null || command -v xdg-open 2>/dev/null) || opener=
+  if [[ -n "$opener" ]]; then
+    "$opener" "$url" >/dev/null 2>&1
+    return 0
+  fi
+
+  print -u2 "git www: no browser opener (install open or xdg-open, or use --no-open)"
+  return 1
 }
 
 www_glab_has_file_view() {
